@@ -278,22 +278,28 @@
         <!-- AGREGAR RUTA LOCAL -->
         <div class="bg-gray-50 p-3 rounded-xl border border-gray-200 space-y-2.5">
           <h4 class="text-xs font-black uppercase text-gray-700">Agregar Nueva Ruta Local</h4>
-          <input type="text" id="admin-sector" placeholder="Nombre del sector o destino" class="w-full border rounded-lg px-2.5 py-2 text-xs font-semibold bg-white" />
+          <div>
+            <input type="text" id="admin-sector" oninput="verificarCoincidenciasAdmin()" placeholder="Nombre del sector o destino"
+              class="w-full border border-gray-300 rounded-lg px-2.5 py-2 text-xs font-semibold bg-white focus:outline-none focus:border-gray-900" />
+            <!-- ADVERTENCIA DE RUTA REPETIDA -->
+            <div id="aviso-ruta-repetida" class="hidden mt-1.5 bg-red-50 border border-red-300 rounded-lg px-2.5 py-1.5 text-[11px] text-red-700 font-semibold leading-snug"></div>
+          </div>
           <div class="grid grid-cols-2 gap-2">
-            <select id="admin-zona" class="border rounded-lg px-2 py-2 text-xs font-semibold bg-white">
+            <select id="admin-zona" class="border border-gray-300 rounded-lg px-2 py-2 text-xs font-semibold bg-white">
               <option value="Los Teques">Los Teques</option>
               <option value="Carrizal">Carrizal</option>
               <option value="San Antonio">San Antonio</option>
               <option value="Caracas">Caracas</option>
             </select>
-            <input type="number" step="0.5" id="admin-precio" placeholder="Tarifa base ($)" class="border rounded-lg px-2.5 py-2 text-xs font-bold bg-white" />
+            <input type="number" step="0.5" id="admin-precio" placeholder="Tarifa base ($)"
+              class="border border-gray-300 rounded-lg px-2.5 py-2 text-xs font-bold bg-white" />
           </div>
-          <button onclick="guardarRutaLocal()" class="w-full bg-red-600 text-white text-xs font-extrabold py-2.5 rounded-lg">
+          <button onclick="guardarRutaLocal()" class="w-full bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold py-2.5 rounded-lg active:scale-95 transition">
             Guardar Ruta en Teléfono
           </button>
         </div>
 
-        <!-- SINCRONIZACIÓN CON GOOGLE SHEETS Y RESPALDO -->
+        <!-- SINCRONIZACIÓN CON GOOGLE SHEETS, BUSCADOR DE COINCIDENCIAS Y RESPALDO -->
         <div class="bg-yellow-50 p-3 rounded-xl border border-yellow-300 space-y-2.5">
           <h4 class="text-xs font-black uppercase text-yellow-900">Nube Google Sheets y Respaldo</h4>
           <p class="text-[11px] text-yellow-800 leading-snug">
@@ -306,6 +312,17 @@
             <button onclick="copiarRespaldo()" class="bg-white border border-gray-300 text-gray-800 text-xs font-bold py-2.5 rounded-lg">
               📋 Copiar Respaldo
             </button>
+          </div>
+
+          <!-- BUSCADOR / AUTOCOMPLETADO DE RUTAS EXISTENTES -->
+          <div class="pt-2 border-t border-yellow-200 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-black uppercase text-yellow-900">🔍 Rutas registradas (coincidencias)</span>
+              <span id="contador-coincidencias-admin" class="text-[10px] font-bold text-yellow-800"></span>
+            </div>
+            <input type="text" id="admin-buscador-rutas" oninput="filtrarRutasAdmin(this.value)" placeholder="Escribe para buscar o ver coincidencias..."
+              class="w-full border border-yellow-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold bg-white focus:outline-none focus:border-yellow-700" />
+            <div id="lista-coincidencias-admin" class="max-h-36 overflow-y-auto space-y-1 bg-white/80 rounded-lg p-1.5 border border-yellow-200"></div>
           </div>
         </div>
       </div>
@@ -393,6 +410,7 @@
             estado.rutas = rutasNube;
             guardarEstado();
             renderizarRutas();
+            filtrarRutasAdmin(document.getElementById("admin-sector")?.value || "");
             labelNube.textContent = "● Sincronizado con Google Sheets";
             labelNube.className = "text-[10px] font-semibold text-emerald-600 block mt-0.5";
             if (notificar) mostrarToast("Tarifario actualizado desde Google Sheets");
@@ -659,10 +677,93 @@ Tasa ref: ${tasa} Bs.`;
       }
     }
 
+    function normalizarTexto(txt) {
+      return String(txt || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function verificarCoincidenciasAdmin() {
+      const inputSector = document.getElementById("admin-sector");
+      const avisoBox = document.getElementById("aviso-ruta-repetida");
+      const buscadorAbajo = document.getElementById("admin-buscador-rutas");
+      const textoCrudo = inputSector.value;
+      const textoNorm = normalizarTexto(textoCrudo);
+
+      if (buscadorAbajo) {
+        buscadorAbajo.value = textoCrudo;
+      }
+      filtrarRutasAdmin(textoCrudo);
+
+      if (textoNorm.length < 2) {
+        avisoBox.classList.add("hidden");
+        avisoBox.innerHTML = "";
+        return;
+      }
+
+      const exacta = estado.rutas.find(r => normalizarTexto(r.sector) === textoNorm);
+      const parecidas = estado.rutas.filter(r => {
+        const sNorm = normalizarTexto(r.sector);
+        return sNorm.includes(textoNorm) || (textoNorm.length >= 4 && textoNorm.includes(sNorm));
+      });
+
+      if (exacta) {
+        avisoBox.classList.remove("hidden");
+        avisoBox.className = "mt-1.5 bg-red-100 border border-red-400 rounded-lg px-2.5 py-1.5 text-[11px] text-red-800 font-bold leading-snug";
+        avisoBox.innerHTML = `⚠️ Esta ruta ya está agregada: <u>${exacta.sector}</u> (${exacta.zona} • $${exacta.precio.toFixed(2)})`;
+      } else if (parecidas.length > 0) {
+        const primera = parecidas[0];
+        const extra = parecidas.length > 1 ? ` y ${parecidas.length - 1} más abajo` : "";
+        avisoBox.classList.remove("hidden");
+        avisoBox.className = "mt-1.5 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5 text-[11px] text-amber-900 font-semibold leading-snug";
+        avisoBox.innerHTML = `⚠️ Ruta parecida ya registrada: <strong>${primera.sector}</strong> (${primera.zona} • $${primera.precio.toFixed(2)})${extra}.`;
+      } else {
+        avisoBox.classList.add("hidden");
+        avisoBox.innerHTML = "";
+      }
+    }
+
+    function filtrarRutasAdmin(filtro = "") {
+      const listaEl = document.getElementById("lista-coincidencias-admin");
+      const contadorEl = document.getElementById("contador-coincidencias-admin");
+      if (!listaEl) return;
+
+      const q = normalizarTexto(filtro);
+      const coincidencias = q
+        ? estado.rutas.filter(r => normalizarTexto(r.sector).includes(q) || normalizarTexto(r.zona).includes(q))
+        : estado.rutas;
+
+      if (contadorEl) {
+        contadorEl.textContent = `${coincidencias.length} de ${estado.rutas.length}`;
+      }
+
+      if (coincidencias.length === 0) {
+        listaEl.innerHTML = `<p class="text-[11px] text-gray-500 text-center py-2 font-medium">Sin rutas coincidentes. Puedes agregarla arriba.</p>`;
+        return;
+      }
+
+      listaEl.innerHTML = coincidencias.map(r => `
+        <div class="flex items-center justify-between gap-2 bg-white px-2 py-1.5 rounded border border-gray-100 text-[11px]">
+          <div class="min-w-0 flex-1">
+            <span class="font-bold text-gray-800 block truncate">${r.sector}</span>
+            <span class="text-[10px] text-red-600 font-bold">${r.zona}</span>
+          </div>
+          <span class="font-black text-gray-900 shrink-0">$${r.precio.toFixed(2)}</span>
+        </div>
+      `).join("");
+    }
+
     function abrirModalAdmin() {
       document.getElementById("input-pin").value = "";
       document.getElementById("pin-actual").value = "";
       document.getElementById("pin-nuevo").value = "";
+      document.getElementById("admin-sector").value = "";
+      document.getElementById("admin-precio").value = "";
+      document.getElementById("aviso-ruta-repetida").classList.add("hidden");
+      document.getElementById("admin-buscador-rutas").value = "";
       document.getElementById("admin-login").classList.remove("hidden");
       document.getElementById("admin-contenido").classList.add("hidden");
       document.getElementById("modal-admin").classList.remove("hidden");
@@ -682,6 +783,7 @@ Tasa ref: ${tasa} Bs.`;
         document.getElementById("admin-eur").value = estado.tasas.EUR;
         document.getElementById("admin-usdt").value = estado.tasas.USDT;
         document.getElementById("admin-recargo").value = estado.recargoPct;
+        filtrarRutasAdmin("");
       } else {
         mostrarToast("PIN incorrecto");
       }
@@ -726,6 +828,9 @@ Tasa ref: ${tasa} Bs.`;
       renderizarRutas();
       document.getElementById("admin-sector").value = "";
       document.getElementById("admin-precio").value = "";
+      document.getElementById("aviso-ruta-repetida").classList.add("hidden");
+      document.getElementById("admin-buscador-rutas").value = "";
+      filtrarRutasAdmin("");
       mostrarToast("Ruta agregada al teléfono");
     }
 
