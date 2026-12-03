@@ -278,11 +278,7 @@
         <!-- AGREGAR RUTA LOCAL -->
         <div class="bg-gray-50 p-3 rounded-xl border border-gray-200 space-y-2.5">
           <h4 class="text-xs font-black uppercase text-gray-700">Agregar Nueva Ruta Local</h4>
-          <div>
-            <input type="text" id="admin-sector" oninput="verificarRutaExistente()" placeholder="Nombre del sector o destino"
-              class="w-full border rounded-lg px-2.5 py-2 text-xs font-semibold bg-white" />
-            <p id="aviso-ruta-existente" class="hidden text-[11px] font-semibold text-red-600 mt-1"></p>
-          </div>
+          <input type="text" id="admin-sector" placeholder="Nombre del sector o destino" class="w-full border rounded-lg px-2.5 py-2 text-xs font-semibold bg-white" />
           <div class="grid grid-cols-2 gap-2">
             <select id="admin-zona" class="border rounded-lg px-2 py-2 text-xs font-semibold bg-white">
               <option value="Los Teques">Los Teques</option>
@@ -340,15 +336,6 @@
       pinAdmin: PIN_POR_DEFECTO,
       rutas: []
     };
-
-    function normalizarTexto(texto) {
-      return String(texto || "")
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-    }
 
     function iniciarApp() {
       const guardado = localStorage.getItem("taxi4esquinas_data");
@@ -532,7 +519,7 @@
             <div class="text-right shrink-0 flex items-center gap-2.5">
               <div onclick="copiarTexto('${sectorLimpio}: ${divisaTxt} (${bsTxt})')" title="Toca para copiar" class="cursor-pointer active:scale-95">
                 <span class="text-base font-black text-gray-950 block">${divisaTxt}</span>
-                <span class="text-sm font-extrabold text-emerald-700 block leading-tight">${bsTxt}</span>
+                <span class="text-sm font-extrabold text-emerald-700 block">${bsTxt}</span>
               </div>
               <button onclick="enviarWhatsApp('${sectorLimpio}', '${divisaTxt}', '${bsTxt}')" title="Enviar presupuesto por WhatsApp"
                 class="bg-emerald-600 hover:bg-emerald-700 text-white p-2.5 rounded-xl shadow-sm active:scale-95 transition">
@@ -676,11 +663,6 @@ Tasa ref: ${tasa} Bs.`;
       document.getElementById("input-pin").value = "";
       document.getElementById("pin-actual").value = "";
       document.getElementById("pin-nuevo").value = "";
-      const aviso = document.getElementById("aviso-ruta-existente");
-      if (aviso) {
-        aviso.textContent = "";
-        aviso.classList.add("hidden");
-      }
       document.getElementById("admin-login").classList.remove("hidden");
       document.getElementById("admin-contenido").classList.add("hidden");
       document.getElementById("modal-admin").classList.remove("hidden");
@@ -733,26 +715,6 @@ Tasa ref: ${tasa} Bs.`;
       mostrarToast("Configuración guardada");
     }
 
-    function buscarRutaExistente(nombreSector) {
-      const objetivo = normalizarTexto(nombreSector);
-      if (!objetivo) return null;
-      return estado.rutas.find(r => normalizarTexto(r.sector) === objetivo) || null;
-    }
-
-    function verificarRutaExistente() {
-      const sectorInput = document.getElementById("admin-sector").value;
-      const aviso = document.getElementById("aviso-ruta-existente");
-      const encontrada = buscarRutaExistente(sectorInput);
-
-      if (encontrada) {
-        aviso.textContent = `Esta ruta ya existe en ${encontrada.zona} ($${Number(encontrada.precio).toFixed(2)}).`;
-        aviso.classList.remove("hidden");
-      } else {
-        aviso.textContent = "";
-        aviso.classList.add("hidden");
-      }
-    }
-
     function guardarRutaLocal() {
       const sector = document.getElementById("admin-sector").value.trim();
       const zona = document.getElementById("admin-zona").value;
@@ -764,7 +726,6 @@ Tasa ref: ${tasa} Bs.`;
       renderizarRutas();
       document.getElementById("admin-sector").value = "";
       document.getElementById("admin-precio").value = "";
-      verificarRutaExistente();
       mostrarToast("Ruta agregada al teléfono");
     }
 
